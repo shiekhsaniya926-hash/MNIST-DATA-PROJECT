@@ -1,0 +1,444 @@
+import torch
+from torchvision import datasets, transforms
+import matplotlib.pyplot as plt
+from torch.utils.data import TensorDataset, DataLoader
+import torch.nn as nn
+
+# ---------------------------------
+# 1. Load MNIST Dataset
+# ---------------------------------
+
+transform = transforms.ToTensor()
+
+train_data = datasets.MNIST(
+    root="./data",
+    train=True,
+    download=True,
+    transform=transform
+)
+
+print("Dataset loaded successfully!")
+print("Total images:", len(train_data))
+
+
+# ---------------------------------
+# 2. Separate Known and Unknown Classes
+# ---------------------------------
+
+# Known digits: 0, 1, 2, 3, 4
+known_mask = train_data.targets < 5
+
+# Unknown digits: 5, 6, 7, 8, 9
+unknown_mask = train_data.targets >= 5
+
+# Separate images
+known_images = train_data.data[known_mask]
+unknown_images = train_data.data[unknown_mask]
+
+# Separate labels
+known_labels = train_data.targets[known_mask]
+unknown_labels = train_data.targets[unknown_mask]
+
+print("Known images:", len(known_images))
+print("Unknown images:", len(unknown_images))
+
+
+# ---------------------------------
+# 3. Select One Known Image
+# ---------------------------------
+
+image = known_images[0].unsqueeze(0).float() / 255.0
+label = known_labels[0]
+
+print("Image shape:", image.shape)
+print("Digit label:", label.item())
+
+
+# ---------------------------------
+# 4. Visualize the Image
+# ---------------------------------
+
+plt.imshow(image.squeeze(), cmap="gray")
+plt.title(f"Actual Digit: {label.item()}")
+plt.axis("off")
+plt.show()
+
+
+# ---------------------------------
+# 5. Display Pixel Values
+# ---------------------------------
+
+print("Pixel values:")
+print(image[0])
+
+print("Middle row pixel values:")
+print(image[0][14])
+
+
+# ---------------------------------
+# 6. Flatten the Image
+# ---------------------------------
+
+flattened_image = image.view(-1)
+
+print("Original shape:", image.shape)
+print("Flattened shape:", flattened_image.shape)
+print("Known classes:", torch.unique(known_labels))
+print("Unknown classes:", torch.unique(unknown_labels))
+
+
+
+# ---------------------------------
+# 8. Prepare Training Data
+# ---------------------------------
+
+# Convert images into float and normalize pixels
+X_train = known_images.unsqueeze(1).float() / 255.0
+
+# Convert labels into integer format
+y_train = known_labels.long()
+
+# Combine images and labels
+train_dataset = TensorDataset(X_train, y_train)
+
+# Create batches
+train_loader = DataLoader(
+    train_dataset,
+    batch_size=64,
+    shuffle=True
+)
+
+print("Training dataset:", len(train_dataset))
+print("Total batches:", len(train_loader))
+
+
+# ---------------------------------
+# 9. Check One Batch
+# ---------------------------------
+
+images, labels = next(iter(train_loader))
+
+print("Batch image shape:", images.shape)
+print("Batch label shape:", labels.shape)# ---------------------------------
+# 10. Build Neural Network
+# ---------------------------------
+
+class DigitClassifier(nn.Module):
+
+    def __init__(self):
+        super().__init__()
+
+        self.flatten = nn.Flatten()
+
+        self.layer1 = nn.Linear(784, 128)
+
+        self.relu = nn.ReLU()
+
+        self.layer2 = nn.Linear(128, 5)
+
+    def forward(self, x):
+
+        x = self.flatten(x)
+
+        x = self.layer1(x)
+
+        x = self.relu(x)
+
+        x = self.layer2(x)
+
+        return x
+
+
+# Create model
+model = DigitClassifier()
+
+print(model)# ---------------------------------
+# 11. First Prediction
+# ---------------------------------
+
+# Get one batch of images
+images, labels = next(iter(train_loader))
+
+# Select one image
+sample_image = images[0].unsqueeze(0)
+
+# Give image to model
+output = model(sample_image)
+
+print("Actual label:", labels[0].item())
+
+print("Model output scores:", output)
+
+print("Output shape:", output.shape)
+
+# ---------------------------------
+# 12. Apply Softmax
+# ---------------------------------
+
+probabilities = torch.softmax(output, dim=1)
+
+print("Probabilities:", probabilities)
+
+predicted_digit = torch.argmax(probabilities, dim=1)
+
+print("Predicted digit:", predicted_digit.item())
+
+print("Actual digit:", labels[0].item())
+# Show the exact image used for prediction
+
+plt.imshow(sample_image.squeeze(), cmap="gray")
+
+plt.title(
+    f"Actual: {labels[0].item()} | Predicted: {predicted_digit.item()}"
+)
+
+plt.axis("off")
+plt.show()
+# ---------------------------------
+# 13. Calculate Loss
+# ---------------------------------
+
+criterion = nn.CrossEntropyLoss()
+
+loss = criterion(output, labels[0].unsqueeze(0))
+
+print("Actual digit:", labels[0].item())
+
+print("Loss:", loss.item())
+# ---------------------------------
+# 14. Create Optimizer
+# ---------------------------------
+
+optimizer = torch.optim.Adam(
+    model.parameters(),
+    lr=0.001
+)
+
+print("Optimizer created successfully!")
+
+# ---------------------------------
+# 15. Train the Neural Network
+# ---------------------------------
+
+model.train()
+
+epochs = 5
+
+for epoch in range(epochs):
+
+    total_loss = 0
+
+    for images, labels in train_loader:
+
+        # Forward pass
+        output = model(images)
+
+        # Calculate loss
+        loss = criterion(output, labels)
+
+        # Clear old gradients
+        optimizer.zero_grad()
+
+        # Backpropagation
+        loss.backward()
+
+        # Update weights
+        optimizer.step()
+
+        total_loss += loss.item()
+
+    average_loss = total_loss / len(train_loader)
+
+    print(
+        f"Epoch [{epoch + 1}/{epochs}], "
+        f"Loss: {average_loss:.4f}"
+    )
+
+print("Training completed!")
+# ---------------------------------
+# 16. Load Test Dataset
+# ---------------------------------
+
+test_data = datasets.MNIST(
+    root="./data",
+    train=False,
+    download=True,
+    transform=transform
+)
+
+print("Test dataset loaded!")
+print("Total test images:", len(test_data))
+# ---------------------------------
+# 17. Prepare Known Test Data
+# ---------------------------------
+
+test_known_mask = test_data.targets < 5
+
+X_test_known = test_data.data[test_known_mask].unsqueeze(1).float() / 255.0
+
+y_test_known = test_data.targets[test_known_mask].long()
+
+test_known_dataset = TensorDataset(
+    X_test_known,
+    y_test_known
+)
+
+test_known_loader = DataLoader(
+    test_known_dataset,
+    batch_size=64,
+    shuffle=False
+)
+
+print("Known test images:", len(test_known_dataset))
+# ---------------------------------
+# 18. Calculate Test Accuracy
+# ---------------------------------
+
+model.eval()
+
+correct = 0
+total = 0
+
+with torch.no_grad():
+
+    for images, labels in test_known_loader:
+
+        outputs = model(images)
+
+        predictions = torch.argmax(outputs, dim=1)
+
+        correct += (predictions == labels).sum().item()
+
+        total += labels.size(0)
+
+accuracy = (correct / total) * 100
+
+print("Correct predictions:", correct)
+print("Total images:", total)
+print(f"Test Accuracy: {accuracy:.2f}%")# ---------------------------------
+# 19. Prepare Unknown Test Data
+# ---------------------------------
+
+test_unknown_mask = test_data.targets >= 5
+
+X_test_unknown = test_data.data[test_unknown_mask].unsqueeze(1).float() / 255.0
+
+y_test_unknown = test_data.targets[test_unknown_mask].long()
+
+print("Unknown test images:", len(y_test_unknown))
+print("Unknown digits:", torch.unique(y_test_unknown))# ---------------------------------
+# 20. Test Unknown Images
+# ---------------------------------
+
+model.eval()
+
+with torch.no_grad():
+
+    unknown_outputs = model(X_test_unknown)
+
+    unknown_probabilities = torch.softmax(
+        unknown_outputs, dim=1
+    )
+
+    unknown_predictions = torch.argmax(
+        unknown_probabilities, dim=1
+    )
+
+    unknown_confidence = torch.max(
+        unknown_probabilities, dim=1
+    ).values
+
+print("Actual unknown digit:", y_test_unknown[0].item())
+
+print("Model prediction:", unknown_predictions[0].item())
+
+print("Model confidence:", unknown_confidence[0].item())
+# ---------------------------------
+# 21. Unknown Detection
+# ---------------------------------
+
+threshold = 0.70
+
+unknown_rejected = unknown_confidence < threshold
+
+rejected_count = unknown_rejected.sum().item()
+
+accepted_count = (~unknown_rejected).sum().item()
+
+print("Unknown images rejected:", rejected_count)
+
+print("Unknown images accepted as known:", accepted_count)
+
+print("Total unknown images:", len(X_test_unknown))
+# ---------------------------------
+# 22. False Acceptance Rate
+# ---------------------------------
+
+false_acceptance_rate = (
+    accepted_count / len(X_test_unknown)
+) * 100
+
+print(
+    f"False Acceptance Rate: "
+    f"{false_acceptance_rate:.2f}%"
+)
+
+
+
+print("Accepted:", accepted_count)
+print("Rejected:", rejected_count)
+print("Total:", len(X_test_unknown))
+
+print(
+    "FAR:",
+    (accepted_count / len(X_test_unknown)) * 100
+)
+# ---------------------------------
+# 23. False Rejection Rate
+# ---------------------------------
+
+known_outputs = []
+
+model.eval()
+
+with torch.no_grad():
+
+    for images, labels in test_known_loader:
+
+        outputs = model(images)
+
+        probabilities = torch.softmax(outputs, dim=1)
+
+        confidence = torch.max(probabilities, dim=1).values
+
+        known_outputs.extend(confidence.tolist())
+
+known_confidence = torch.tensor(known_outputs)
+
+known_rejected = known_confidence < threshold
+
+false_rejected_count = known_rejected.sum().item()
+
+FRR = (
+    false_rejected_count / len(known_confidence)
+) * 100
+
+print("Known images rejected:", false_rejected_count)
+
+print("Total known images:", len(known_confidence))
+
+print(f"False Rejection Rate: {FRR:.2f}%")
+
+# ---------------------------------
+# 24. Save Baseline Model
+# ---------------------------------
+
+torch.save(
+    model.state_dict(),
+    "baseline_model.pth"
+)
+
+print("Baseline model saved as 'baseline_model.pth'")  
+
+
+
